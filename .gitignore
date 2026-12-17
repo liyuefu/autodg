@@ -1,3 +1,5 @@
 test/bats
 test/test_helper
 tmp/
+/todo.md
+/str_between.sed
