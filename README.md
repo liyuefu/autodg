@@ -132,3 +132,16 @@ export TMPDIR="$TMPDIR"
 - src/autodg.sh fixes the rman stage-directory condition so `duplicate_active=rman` is compared correctly instead of being treated like an assignment.
 - src/dg_main.sh fixes `mkdir -P` to `mkdir -p` and makes ASM path detection safer.
 - Bats tests now create their own fixtures and pass from the repository root.
+
+# update
+
+2026.09.04. fix 没有设置互信时，rac->单节点，虽然rman复制成功，但是dg数据库打开时提示坏块。自动判断当前主库和dg库是否设置了互信，如果没有设置，直接运行设置脚本，而不是参数SETUPSSH来设置。
+
+# update
+
+2026.12.17. 备库数据文件位置是ASM磁盘组时（para.cfg 中 `dgpath` 以 `+` 开头，如 `dgpath=+DATA`）的支持。修改文件 src/pri_crt_init_tns.sh：
+- 新增变量 `DG_IS_DISKGROUP`，`dgpath` 以 `+` 开头时为 `yes`，否则为 `no`。
+- dup.cmd：磁盘组时写入 `SET NEWNAME FOR DATABASE TO '+DATA';`，数据文件由ASM按OMF命名，此时不再受 `fix_datafile_same_name` 影响；文件系统路径行为不变（`fix_datafile_same_name=yes` 时仍为 `'<dgpath>/%U'`）。
+- 新增变量 `DG_CONTROL_FILES`，用于 init<sid>.ora 和 dup.cmd 的 `control_files`：磁盘组时为 `'+DATA'`（OMF命名，磁盘组根目录下不能建 `+DATA/control01.ctl` 这种自定义文件名，冗余由磁盘组提供）；文件系统时仍为 control01/02/03.ctl 三个文件。
+- 使用磁盘组时需同时设置 `dgomf=yes`。
+- 适用于 `duplicate_active=yes` 和 `no`（duplicate + spfile）。`duplicate_active=rman` 方式暂不支持磁盘组：备库使用pfile，OMF控制文件名无法写回；restore.rcv 也没有 set newname（需另外修改 src/pri_crt_rman.sh）。

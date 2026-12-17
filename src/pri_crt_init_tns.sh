@@ -8,6 +8,7 @@ source ./lib/autodglib.sh
 #update: 2024.04.24. add exist dg support.
 #update: 2024.04.27. 如果主库备库ORACLE_BASE不同,需要在spfile中set audit_file_dest 和 diagnostic_dest. 否则dg库启动失败.
 #update: 2024.05.29. 增加参数 dgomf, 取值yes, 设置 db_create_file_dest,使用OMF.否则不设置.
+#update: 2026.12.17. dgpath为磁盘组(+开头,如+DATA)时, dup.cmd中设置 SET NEWNAME FOR DATABASE TO '+DATA'; control_files设置为'+DATA'(OMF).
 #update: 2026.02.07. dup.cmd,当不使用OMF时，设置db_create_file_dest为空字符串''. 否则从RAC 搭建时缺省是'+data',而dg建数据文件有限使用db_create_file_dest这个参数，而不是convert参数。导致建文件失败。
 
 export TMPDIR="$TMPDIR"
@@ -33,6 +34,15 @@ export SET_CASCADE=`./getcfg.sh set_cascade`
 export DGPATH=`./getcfg.sh dgpath`
 export DGARCH=`./getcfg.sh dgarch`
 export DGOMF=`./getcfg.sh dgomf`
+# 目标库数据文件位置是否为ASM磁盘组(以+开头, 如 +DATA)
+if echo "${DGPATH}" | grep -q '^+'; then
+  export DG_IS_DISKGROUP="yes"
+  # 磁盘组根目录下不能建自定义文件名(如+DATA/control01.ctl), 控制文件交给OMF命名
+  export DG_CONTROL_FILES="'${DGPATH}'"
+else
+  export DG_IS_DISKGROUP="no"
+  export DG_CONTROL_FILES="'${DGPATH}/control01.ctl','${DGPATH}/control02.ctl','${DGPATH}/control03.ctl'"
+fi
 export IPPR=`./getcfg.sh ippr`
 export IPDG=`./getcfg.sh ipdg`
 export FIX_DATAFILE_SAME_NAME=`./getcfg.sh fix_datafile_same_name`
@@ -76,7 +86,7 @@ create_init_file() {
   echo "db_unique_name='"$DG_UNIQUE_NAME"'">>$INITORA
   echo "db_domain='"$DB_DOMAIN"'">>$INITORA
   echo "compatible="`cat $TMPDIR/version.txt`>>$INITORA
-  echo "control_files='"$DGPATH\/control01.ctl\',\'$DGPATH\/control02.ctl\',\'$DGPATH\/control03.ctl\'>>$INITORA
+  echo "control_files=${DG_CONTROL_FILES}">>$INITORA
   echo "audit_file_dest='"$AUDITDG\' >>$INITORA
   echo "audit_trail='none'">>$INITORA
   echo "db_file_name_convert="$DG_NAMECONVERT>>$INITORA
@@ -161,7 +171,11 @@ create_dup_cmd() {
     echo "allocate auxiliary channel ch06 device type disk;">>$DUPCMD
     echo "allocate auxiliary channel ch07 device type disk;">>$DUPCMD
   fi
-  if [ $FIX_DATAFILE_SAME_NAME == "yes" ]; then
+  if [ "$DG_IS_DISKGROUP" == "yes" ]; then
+    # 目标是磁盘组: 直接指定磁盘组, 由ASM按OMF命名, 如 SET NEWNAME FOR DATABASE TO '+DATA';
+    msg_info "dg datafile using diskgroup, set newname for database to '$DGPATH'"
+    echo "SET NEWNAME FOR DATABASE TO '"$DGPATH"';" >>$DUPCMD
+  elif [ "$FIX_DATAFILE_SAME_NAME" == "yes" ]; then
     echo "SET NEWNAME FOR DATABASE TO '"$DGPATH"/%U';" >>$DUPCMD
   fi
   echo "duplicate target database" >>$DUPCMD
@@ -172,7 +186,7 @@ create_dup_cmd() {
   fi
 
   echo "spfile" >>$DUPCMD
-  echo "  set control_files='"$DGPATH\/control01.ctl\',\'$DGPATH\/control02.ctl\',\'$DGPATH\/control03.ctl\'>>$DUPCMD
+  echo "  set control_files=${DG_CONTROL_FILES}">>$DUPCMD
   echo "  set db_unique_name='"$DG_UNIQUE_NAME"'">>$DUPCMD
   echo "  set audit_trail='none'">>$DUPCMD
   echo "  set fal_client='"$DG_UNIQUE_NAME"'">>$DUPCMD

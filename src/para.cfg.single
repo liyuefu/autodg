@@ -26,7 +26,7 @@ dgomf=no
 #dgomf, yes: set db_create_file_dest value to $dgpath , dg will use OMF, no: no set db_create_file_dest.
 #如果主库使用OMF,比如rac或者单实例ASM, 备库建议也使用OMF.如果备库是+data,那么肯定要使用OMF,即设置yes.
 
-#从rac到单机时,rac使用搭建使用节点的public ip.
+#从rac到单机时,rac使用搭建使用节点的vip, 绝对不要用scan ip.
 ippr=192.168.56.91
 ipdg=192.168.56.92
 stagepr=/stage

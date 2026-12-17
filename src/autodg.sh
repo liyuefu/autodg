@@ -28,7 +28,6 @@ export DGPATH=$(./getcfg.sh dgpath)
 export DGARCH=$(./getcfg.sh dgarch)
 export LOG_FILE="./autodg.log"
 export DUPLICATE_ACTIVE=$(./getcfg.sh duplicate_active)
-export SETUPSSH=$(./getcfg.sh setupssh)
 export INFO='\033[0;34mINFO: \033[0m'
 export SSH_PORT=$(./getcfg.sh ssh_port)
 
@@ -89,10 +88,13 @@ create_rman_autobackup_path() {
 }
 
 check_setup_ssh() {
-  if [ "$SETUPSSH" = "yes" ]; then
-    msg_info "setup SSH between primay and standby host..."
+  msg_info "Check SSH trust from oracle@$IPPR to oracle@$IPDG..."
+  if ssh -o BatchMode=yes -o ConnectTimeout=10 "oracle@$IPDG" true >/dev/null 2>&1; then
+    msg_ok "SSH trust from oracle@$IPPR to oracle@$IPDG is ready."
+  else
+    msg_info "SSH trust is not ready, setting it up now..."
     msg_info "Please input password when prompt..."
-    ./sshUserSetup.sh -user oracle  -hosts "$IPPR $IPDG" -advanced -noPromptPassphrase
+    ./sshUserSetup.sh -user oracle -hosts "$IPPR $IPDG" -advanced -noPromptPassphrase
   fi
 }
 
